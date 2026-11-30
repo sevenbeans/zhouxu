@@ -1,3 +1,8 @@
 .DS_Store
 node_modules/
 *.log
+
+# 个人简历与个人信息，不进仓库（保存在 2026-11-11/简历/）
+outputs/*简历*.md
+outputs/48_*.md
+outputs/50_*.md
