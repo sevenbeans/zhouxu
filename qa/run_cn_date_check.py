@@ -161,6 +161,12 @@ async def main():
             ("晚上八点腾讯会议汇报5002", "20:00"),
             ("上午九点半面试", "09:30"),
             ("十点交材料", "10:00"),
+            # "周一"的"一"曾经被当成数字的开头，"一两点"转数字失败，
+            # 整个时刻解析直接放弃——带日期前缀时反而认不出"两点半"。
+            ("下周一两点半腾讯产品经理面试", "14:30"),
+            ("下周一三点半交数据结构课程作业", "15:30"),
+            ("星期五下午两点半产品经理面试", "14:30"),
+            ("十一点二十三分交材料", "11:23"),
         ]
         for text, want in cases:
             r = await ev(READ % json.dumps(text))
@@ -168,6 +174,9 @@ async def main():
 
         r = await ev(READ % json.dumps("两点半腾讯产品经理面试"))
         check("6z 中文时刻不残留在标题里", r["title"], "腾讯产品经理面试")
+
+        r = await ev(READ % json.dumps("下周一两点半腾讯产品经理面试"))
+        check("6z2 带星期前缀时标题同样干净", r["title"], "腾讯产品经理面试")
 
         r = await ev("window.ZhouxuParser.parseEndTimeExpression('两点到五点面试')")
         check("6y 中文区间转成 24 小时制", r["endTime"], "17:00")

@@ -174,6 +174,19 @@ async def main():
         print("DEBUG_CONFLICT_TEXT", r["text"][:300])
         check("3b 冲突页写清是哪一刻落进去", ("15:00" in r["text"]), True)
 
+        # ---------- 4. 中文时刻同样能拆成两件事 ----------
+        await ev("localStorage.clear(); location.reload(); true")
+        await asyncio.sleep(1.5)
+        await ev(PASTE % "下周一两点半腾讯产品经理面试，下周一三点半交数据结构课程作业")
+        await asyncio.sleep(1.5)
+        r = await ev(READ_PENDING)
+        check("4a 中文时刻也能拆成两条", r["count"], 2)
+        check("4b 两条时刻各自认出来", r["times"], ["14:30", "15:30"])
+        check("4c 两条日期都推算到下周一", r["deadlines"],
+              [next_week_weekday_iso("一"), next_week_weekday_iso("一")])
+        check("4d 两条标题都对", r["titles"],
+              ["腾讯产品经理面试", "交数据结构课程作业"])
+
         errors = []
         for e in cdp.events:
             if e.get("method") == "Runtime.exceptionThrown":
