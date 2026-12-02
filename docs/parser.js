@@ -460,10 +460,20 @@ function inferTask(text) {
 function parseTimeExpression(text) {
   if (!text) return null;
   const source = String(text);
-  const match = source.match(/(\d{1,2})\s*[:：点]\s*(\d{1,2}\s*分?|半)?/);
+  // 时刻既可能是"14:30""2点半"，也可能是"两点半""九点半""下午三点"。
+  // 中文里写"两点半"的人很多，不该被迫先换成数字。
+  const match = source.match(
+    /(\d{1,2}|[一二两三四五六七八九十]{1,3})\s*[:：点]\s*(\d{1,2}\s*分?|[一二两三四五六七八九十]{1,3}分?|半)?/,
+  );
   if (!match) return null;
-  const hour = Number(match[1]);
-  const minute = match[2] === "半" ? 30 : match[2] ? Number(match[2].replace("分", "")) : 0;
+  const hour = chineseToNumber(match[1]);
+  if (hour === null) return null;
+  const minute =
+    match[2] === "半"
+      ? 30
+      : match[2]
+        ? chineseToNumber(match[2].replace("分", "").trim()) || 0
+        : 0;
   if (hour > 23 || minute > 59) return null;
   const period = source.match(/上午|早上|凌晨|下午|晚上|傍晚|中午/);
   let adjusted = hour;
@@ -493,15 +503,35 @@ function parseTimeExpression(text) {
 function parseEndTimeExpression(text) {
   if (!text) return null;
   const source = String(text);
-  const range = source.match(/(\d{1,2})\s*[:：点]\s*(\d{1,2}\s*分?|半)?\s*(?:-|—|–|~|到|至)\s*(\d{1,2})\s*[:：点]\s*(\d{1,2}\s*分?|半)?/);
+  // 区间同样支持中文："两点到五点""九点半到十一点"
+  const num = "\\d{1,2}|[一二两三四五六七八九十]{1,3}";
+  const min = "\\d{1,2}\\s*分?|[一二两三四五六七八九十]{1,3}分?|半";
+  const range = source.match(
+    new RegExp(
+      `(${num})\\s*[:：点]\\s*(${min})?\\s*(?:-|—|–|~|到|至)\\s*(${num})\\s*[:：点]\\s*(${min})?`,
+    ),
+  );
   if (!range) return null;
-  const hour = Number(range[3]);
-  const minute = range[4] === "半" ? 30 : range[4] ? Number(range[4].replace("分", "")) : 0;
+  const hour = chineseToNumber(range[3]);
+  const minute =
+    range[4] === "半"
+      ? 30
+      : range[4]
+        ? chineseToNumber(range[4].replace("分", "").trim()) || 0
+        : 0;
   if (hour > 23 || minute > 59) return null;
   const period = source.match(/上午|早上|凌晨|下午|晚上|傍晚|中午/);
   let adjusted = hour;
   if (period && /下午|晚上|傍晚/.test(period[0]) && hour < 12) adjusted = hour + 12;
   if (period && /上午|早上|凌晨/.test(period[0]) && hour === 12) adjusted = 0;
+  // 没写上下午时，结束时刻跟着开始时刻走：
+  // "两点到五点"和"2点到5点"一样是 14:00–17:00，而不是 14:00–05:00。
+  if (!period) {
+    const startHour = chineseToNumber(range[1]);
+    if (startHour !== null && startHour >= 1 && startHour <= 6 && hour <= 11) {
+      adjusted = hour + 12;
+    }
+  }
   return {
     endTime: `${String(adjusted).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
     matched: range[0],
@@ -528,8 +558,8 @@ const DATE_NOISE = [
   /(?:周|星期|礼拜)[一二三四五六日天]/g,
   /\d{1,3}\s*天(?:后|之[后内]|以内)/g,
   /(大后天|大後天|后天|後天|明天|明日|次日|今天|今日|当天|今晚|本周内|这周内|本星期内|下周|下星期|月底|月末)/g,
-  // "2点半"要整体去掉，不能只去掉"2点"留下一个"半"
-  /\d{1,2}\s*[:：点]\s*(?:\d{1,2}\s*分?|半)?\s*(上午|下午|晚上|早上|中午)?/g,
+  // "2点半""两点半"要整体去掉，不能只去掉"2点"留下一个"半"
+  /(\d{1,2}|[一二两三四五六七八九十]{1,3})\s*[:：点]\s*(?:\d{1,2}\s*分?|[一二两三四五六七八九十]{1,3}分?|半)?\s*(上午|下午|晚上|早上|中午)?/g,
   /\d{1,2}\s*[:：]\s*\d{2}/g,
   /(上午|下午|晚上|早上|中午|凌晨|傍晚)/g,
 ];

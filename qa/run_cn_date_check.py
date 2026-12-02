@@ -154,6 +154,24 @@ async def main():
         r = await ev(READ % json.dumps("明天下午3点面试"))
         check("5x 时刻不受影响", r["time"], "15:00")
 
+        # 中文数字的时刻："两点半""九点半""下午三点"和写数字一样能用
+        cases = [
+            ("两点半腾讯产品经理面试", "14:30"),
+            ("下午三点组会", "15:00"),
+            ("晚上八点腾讯会议汇报5002", "20:00"),
+            ("上午九点半面试", "09:30"),
+            ("十点交材料", "10:00"),
+        ]
+        for text, want in cases:
+            r = await ev(READ % json.dumps(text))
+            check("6 识别中文时刻 " + text, r["time"], want)
+
+        r = await ev(READ % json.dumps("两点半腾讯产品经理面试"))
+        check("6z 中文时刻不残留在标题里", r["title"], "腾讯产品经理面试")
+
+        r = await ev("window.ZhouxuParser.parseEndTimeExpression('两点到五点面试')")
+        check("6y 中文区间转成 24 小时制", r["endTime"], "17:00")
+
         # 端到端：粘贴"两天后交实验报告"
         await ev("""
         (() => {
