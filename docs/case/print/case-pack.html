@@ -20,7 +20,7 @@
         并且坚持<b>日期永远由人确认</b>。
       </p>
       <div class="facts">
-        <div class="fact"><div class="v">195</div><div class="l">项自动化断言全部通过</div></div>
+        <div class="fact"><div class="v">207</div><div class="l">项自动化断言全部通过</div></div>
         <div class="fact"><div class="v">7 轮</div><div class="l">反馈迭代（5 轮在一天内）</div></div>
         <div class="fact"><div class="v">4 类</div><div class="l">秋招 / 实习 / 学校 / 考公</div></div>
         <div class="fact"><div class="v">24 条</div><div class="l">用户反馈全部闭环</div></div>
@@ -370,16 +370,18 @@
       <p class="lede tight">
         11 月 25 日起产品冻结，当天把全部自动化套件跑了一遍并存档，作为<b>基线</b>——
         之后任何一次改动，只要有一项变红，就说明破坏了既有行为。
+        唯一的例外是 12 月 2 日：录制演示时发现"一句话里塞两件事"会被合并成一条，
+        补了拆分能力，并单独加了一套 12 项断言。
       </p>
       <div class="metrics">
-        <div class="metric"><div class="v">195</div><div class="l">自动化断言全通过</div></div>
+        <div class="metric"><div class="v">207</div><div class="l">自动化断言全通过</div></div>
         <div class="metric"><div class="v">6</div><div class="l">视口宽度无溢出</div></div>
         <div class="metric"><div class="v">0</div><div class="l">控制台错误</div></div>
         <div class="metric"><div class="v">2</div><div class="l">外部试用者</div></div>
       </div>
       <div class="cols" style="align-items: start;">
         <div class="col">
-          <h3>八个测试套件</h3>
+          <h3>九个测试套件</h3>
           <table class="index">
             <thead>
               <tr><th>套件</th><th style="width: 44%;">覆盖</th><th style="width: 17%; text-align: right;">断言</th></tr>
@@ -393,6 +395,7 @@
               <tr><td>手动录入</td><td>三种添加方式的报错可见性</td><td style="text-align: right;">34</td></tr>
               <tr><td>考公</td><td>第四分类的识别、优先级与导出</td><td style="text-align: right;">14</td></tr>
               <tr><td>iOS 修复</td><td>iPhone 导出、分享兜底、图片选择</td><td style="text-align: right;">19</td></tr>
+              <tr><td>一句话拆分</td><td>一句话拆多件事、各自解析、拆完仍能判冲突</td><td style="text-align: right;">12</td></tr>
             </tbody>
           </table>
         </div>
@@ -519,7 +522,7 @@
           <tr><td><b>6</b></td><td>标注过的公开样本截图</td><td>样本集 v1</td></tr>
           <tr><td><b>7</b></td><td>反馈迭代轮次（11/24 两轮 + 11/25 五轮）</td><td>反馈台账</td></tr>
           <tr><td><b>24</b></td><td>闭环的反馈条数</td><td>反馈台账（16 + 3 + 4 + 2）</td></tr>
-          <tr><td><b>195</b></td><td>自动化断言总数</td><td>八个测试套件：25+20+22+29+32+34+14+19</td></tr>
+          <tr><td><b>207</b></td><td>自动化断言总数</td><td>九个测试套件：25+20+22+29+32+34+14+19+12</td></tr>
           <tr><td><b>6</b></td><td>测试视口宽度</td><td>360 / 390 / 768 / 900 / 1180 / 1440</td></tr>
           <tr><td><b>4</b></td><td>事务分类</td><td>秋招 / 实习 / 学校 / 考公</td></tr>
         </tbody>

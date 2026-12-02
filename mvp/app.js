@@ -1776,8 +1776,26 @@ function setCaptureMode(mode) {
 }
 
 function createPendingTask(overrides) {
+  const task = buildPendingTask(overrides);
+  state.tasks.unshift(task);
+  state.selectedTaskId = task.id;
+  save();
+  renderAll();
+  el("#captureDialog").close();
+  setView("inbox");
+  toast("已放入待确认收件箱，日期与任务需要你确认");
+}
+
+/**
+ * 组装一条待确认事项，不写入。
+ * 粘贴一句话可能拆出好几件事，先全部组装好再一起写进收件箱。
+ */
+let pendingTaskSeq = 0;
+
+function buildPendingTask(overrides) {
   const task = {
-    id: `task-${Date.now()}`,
+    // 一次粘贴可能同时组装好几条，同一毫秒内也要保证 id 不重复
+    id: `task-${Date.now()}-${pendingTaskSeq++}`,
     title: "待确认事项",
     category: "recruiting",
     dateState: "missing",
@@ -1796,13 +1814,7 @@ function createPendingTask(overrides) {
     ...overrides,
   };
   if (!task.title) task.title = "待确认事项";
-  state.tasks.unshift(task);
-  state.selectedTaskId = task.id;
-  save();
-  renderAll();
-  el("#captureDialog").close();
-  setView("inbox");
-  toast("已放入待确认收件箱，日期与任务需要你确认");
+  return task;
 }
 
 function saveCapture() {
@@ -1829,59 +1841,85 @@ function saveCapture() {
       toast("请先粘贴招聘或通知原文");
       return;
     }
-    const parsedDate = window.ZhouxuParser.parseDateExpression(raw, today);
-    const parsedTime = window.ZhouxuParser.parseTimeExpression(raw);
-    const parsedEndTime = window.ZhouxuParser.parseEndTimeExpression(raw);
-    const roomNumber = window.ZhouxuParser.extractRoomNumber(raw);
-    let extractedTitle = window.ZhouxuParser.extractTitle(raw);
-    if (roomNumber) {
-      extractedTitle = extractedTitle.replace(roomNumber, "").trim() || extractedTitle;
-    }
-    const inferred = window.ZhouxuParser.inferTask(raw);
-    const category = inferred?.category || "recruiting";
-    const status = inferred?.status || "todo";
-    const deadline = parsedDate ? parsedDate.date : "";
+    // 一句话里可能有两件事（"下周一14:30面试，下周一15:00交作业"），
+    // 拆开各自解析、各自进收件箱，用户逐条确认。
+    const segments = window.ZhouxuParser.splitClauses(raw);
+    const drafts = [];
+    let duplicateOf = null;
 
-    const duplicate = findDuplicateTask(extractedTitle, deadline, null);
-    const pendingDuplicate = duplicate
-      ? null
-      : findUnconfirmedSameTitle(extractedTitle, null);
-    if (duplicate || pendingDuplicate) {
-      const existing = duplicate || pendingDuplicate;
+    for (const segment of segments) {
+      const parsedDate = window.ZhouxuParser.parseDateExpression(segment, today);
+      const parsedTime = window.ZhouxuParser.parseTimeExpression(segment);
+      const parsedEndTime = window.ZhouxuParser.parseEndTimeExpression(segment);
+      const roomNumber = window.ZhouxuParser.extractRoomNumber(segment);
+      let extractedTitle = window.ZhouxuParser.extractTitle(segment);
+      if (roomNumber) {
+        extractedTitle = extractedTitle.replace(roomNumber, "").trim() || extractedTitle;
+      }
+      const inferred = window.ZhouxuParser.inferTask(segment);
+      const category = inferred?.category || "recruiting";
+      const status = inferred?.status || "todo";
+      const deadline = parsedDate ? parsedDate.date : "";
+
+      const duplicate = findDuplicateTask(extractedTitle, deadline, null);
+      const pendingDuplicate = duplicate
+        ? null
+        : findUnconfirmedSameTitle(extractedTitle, null);
+      if (duplicate || pendingDuplicate) {
+        duplicateOf = duplicateOf || duplicate || pendingDuplicate;
+        continue;
+      }
+
+      drafts.push(buildPendingTask({
+        title: extractedTitle || "待确认文本信息",
+        category,
+        status,
+        sourceType: "text",
+        sourceText: segment,
+        action: buildAutoAction(category, deadline, status),
+        actionAuto: true,
+        context: roomNumber ? `会议号/房间号：${roomNumber}` : "",
+        autoFilled: true,
+        prefillNote: [
+          inferred
+            ? `已根据原文预填：${categoryLabels[category]} · ${statusLabels[status]}${
+                inferred.categoryWord ? `（依据「${inferred.categoryWord}」）` : ""
+              }`
+            : "",
+          parsedTime?.assumed ? `时刻按${parsedTime.assumed}：原文「${parsedTime.matched}」` : "",
+        ]
+          .filter(Boolean)
+          .join("；"),
+        dateState: parsedDate ? "explicit" : "missing",
+        deadline,
+        time: parsedTime ? parsedTime.time : "",
+        endTime: parsedEndTime ? parsedEndTime.endTime : undefined,
+        inferredBasis: parsedDate ? parsedDate.basis : "",
+        inferredFrom: parsedDate ? parsedDate.matched : "",
+        inferredDate: parsedDate ? parsedDate.date : "",
+      }));
+    }
+
+    if (!drafts.length) {
+      // 全是重复：打开原来那条，不重复添加
       el("#captureDialog").close();
-      openReview(existing.id);
+      if (duplicateOf) openReview(duplicateOf.id);
       toast("已经有一条同名同一天的事项了，已为你打开原来那条，没有重复添加");
       return;
     }
 
-    createPendingTask({
-      title: extractedTitle || "待确认文本信息",
-      category,
-      status,
-      sourceType: "text",
-      sourceText: raw,
-      action: buildAutoAction(category, deadline, status),
-      actionAuto: true,
-      context: roomNumber ? `会议号/房间号：${roomNumber}` : "",
-      autoFilled: true,
-      prefillNote: [
-        inferred
-          ? `已根据原文预填：${categoryLabels[category]} · ${statusLabels[status]}${
-              inferred.categoryWord ? `（依据「${inferred.categoryWord}」）` : ""
-            }`
-          : "",
-        parsedTime?.assumed ? `时刻按${parsedTime.assumed}：原文「${parsedTime.matched}」` : "",
-      ]
-        .filter(Boolean)
-        .join("；"),
-      dateState: parsedDate ? "explicit" : "missing",
-      deadline,
-      time: parsedTime ? parsedTime.time : "",
-      endTime: parsedEndTime ? parsedEndTime.endTime : undefined,
-      inferredBasis: parsedDate ? parsedDate.basis : "",
-      inferredFrom: parsedDate ? parsedDate.matched : "",
-      inferredDate: parsedDate ? parsedDate.date : "",
-    });
+    // 保持原文顺序：第一句排前面（unshift 是后进先出，所以倒着插）
+    for (let i = drafts.length - 1; i >= 0; i -= 1) state.tasks.unshift(drafts[i]);
+    state.selectedTaskId = drafts[0].id;
+    save();
+    renderAll();
+    el("#captureDialog").close();
+    setView("inbox");
+    toast(
+      drafts.length > 1
+        ? `识别出 ${drafts.length} 件事，已放进待确认收件箱，逐条确认就行`
+        : "已放入待确认收件箱，日期与任务需要你确认"
+    );
     return;
   }
   if (state.captureMode === "manual") {

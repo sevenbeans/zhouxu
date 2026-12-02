@@ -611,6 +611,32 @@ function extractRoomNumber(text) {
   return digits;
 }
 
+/**
+ * 把一句话拆成多个事项片段。
+ *
+ * 真实场景里，招聘通知往往一句话里塞两件事：
+ * "下周一14:30腾讯产品经理面试，下周一15:00交数据结构课程作业"。
+ * 用户只愿意粘一整段，不愿意拆成两次输入。
+ *
+ * 拆的门槛定得保守：只有当至少两段各自都带日期或时刻表达时才拆。
+ * 否则整句当成一件事——"交作业，附上实验报告"不该变成两条事项，
+ * "记得带简历"也不该单独变成一条。
+ */
+function splitClauses(source) {
+  const raw = String(source || "").trim();
+  if (!raw) return [];
+  const parts = raw
+    .split(/[，,；;、\n]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length < 2) return [raw];
+  const today = new Date();
+  const dated = parts.filter(
+    (part) => parseDateExpression(part, today) || parseTimeExpression(part)
+  );
+  return dated.length >= 2 ? dated : [raw];
+}
+
 window.ZhouxuParser = {
   parseDateExpression,
   parseTimeExpression,
@@ -618,4 +644,5 @@ window.ZhouxuParser = {
   extractRoomNumber,
   extractTitle,
   inferTask,
+  splitClauses,
 };

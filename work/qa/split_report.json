@@ -1,0 +1,113 @@
+{
+  "checks": [
+    {
+      "check": "1a 一句话拆成两条待确认",
+      "ok": true,
+      "value": 2,
+      "expect": 2
+    },
+    {
+      "check": "1b 提示说识别出几件事",
+      "ok": true,
+      "value": true,
+      "expect": true
+    },
+    {
+      "check": "1c 两条标题都对",
+      "ok": true,
+      "value": [
+        "腾讯产品经理面试",
+        "交数据结构课程作业"
+      ],
+      "expect": [
+        "腾讯产品经理面试",
+        "交数据结构课程作业"
+      ]
+    },
+    {
+      "check": "1d 两条日期都推算到下周一",
+      "ok": true,
+      "value": [
+        "2026-12-07",
+        "2026-12-07"
+      ],
+      "expect": [
+        "2026-12-07",
+        "2026-12-07"
+      ]
+    },
+    {
+      "check": "1e 两条时刻各自认出来",
+      "ok": true,
+      "value": [
+        "14:30",
+        "15:00"
+      ],
+      "expect": [
+        "14:30",
+        "15:00"
+      ]
+    },
+    {
+      "check": "1f 分类自动分开",
+      "ok": true,
+      "value": [
+        "recruiting",
+        "school"
+      ],
+      "expect": [
+        "recruiting",
+        "school"
+      ]
+    },
+    {
+      "check": "1g 进度自动分开",
+      "ok": true,
+      "value": [
+        "interview",
+        "coursework"
+      ],
+      "expect": [
+        "interview",
+        "coursework"
+      ]
+    },
+    {
+      "check": "1h 原文按句拆开留着",
+      "ok": true,
+      "value": [
+        "下周一14:30腾讯产品经理面试",
+        "下周一15:00交数据结构课程作业"
+      ],
+      "expect": [
+        "下周一14:30腾讯产品经理面试",
+        "下周一15:00交数据结构课程作业"
+      ]
+    },
+    {
+      "check": "2a 只有一段带日期时不拆",
+      "ok": true,
+      "value": 1,
+      "expect": 1
+    },
+    {
+      "check": "2b 标题保留原文整句",
+      "ok": true,
+      "value": true,
+      "expect": true
+    },
+    {
+      "check": "3a 作业截止落在面试时段里判为冲突",
+      "ok": true,
+      "value": true,
+      "expect": true
+    },
+    {
+      "check": "3b 冲突页写清是哪一刻落进去",
+      "ok": true,
+      "value": true,
+      "expect": true
+    }
+  ],
+  "errors": []
+}
