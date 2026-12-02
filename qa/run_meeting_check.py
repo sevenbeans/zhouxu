@@ -12,9 +12,13 @@ import asyncio, base64, json, os, subprocess, sys, time
 
 sys.path.insert(0, "/tmp/zhouxu_qa")
 from cdp import CDP, connect, http_json
+from dateutil import day_iso
+from serve import start_server
 
 OUT = "/Users/macbookpro/Documents/Codex/2026-11-11/ru-gu/work/qa"
 BASE = "http://127.0.0.1:4173/?v=20261125-8"
+ROOT = "/Users/macbookpro/Documents/Codex/2026-11-11/ru-gu/mvp"
+D1 = day_iso(1)
 os.makedirs(OUT, exist_ok=True)
 
 results = []
@@ -47,6 +51,8 @@ CAPTURE = """
 
 
 async def main():
+    srv, base = start_server(ROOT)
+    BASE = base + "?v=20261125-8"
     chrome = subprocess.Popen([
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
         "--headless=new", "--disable-gpu", "--no-first-run", "--hide-scrollbars",
@@ -69,6 +75,7 @@ async def main():
                        deviceScaleFactor=2, mobile=True)
 
         async def ev(expr):
+            expr = expr.replace("__D1__", D1)
             r = await cdp.call("Runtime.evaluate", expression=expr,
                                 returnByValue=True, awaitPromise=True)
             if r.get("exceptionDetails"):
@@ -82,6 +89,9 @@ async def main():
 
         await cdp.call("Page.navigate", url=BASE)
         await asyncio.sleep(2.5)
+        # 每次从干净状态开始：上一轮跑剩的 localStorage 会混进来
+        await ev("localStorage.clear(); location.reload(); true")
+        await asyncio.sleep(2.0)
         await ev("localStorage.clear(); location.reload();")
         await asyncio.sleep(2.5)
 
@@ -129,9 +139,9 @@ async def main():
           const mk = (o) => Object.assign({status:'todo'}, base, o);
           const rows = [];
           rows.push(mk({id:'m-meet', title:'腾讯会议汇报', category:'internship', status:'meeting',
-            deadline:'2026-11-26', time:'20:00'}));
+            deadline:'__D1__', time:'20:00'}));
           rows.push(mk({id:'m-ddl', title:'交实验报告', category:'school', status:'coursework',
-            deadline:'2026-11-26', time:'20:30'}));
+            deadline:'__D1__', time:'20:30'}));
           localStorage.setItem('zhouxu-mvp-v2', JSON.stringify(rows));
           location.reload();
           return true;
@@ -189,6 +199,7 @@ async def main():
             print("未通过:", r["check"], "->", json.dumps(r["value"], ensure_ascii=False))
     finally:
         chrome.terminate()
+        srv.terminate()
 
 
 asyncio.run(main())

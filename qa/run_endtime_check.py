@@ -10,9 +10,15 @@ import asyncio, json, os, subprocess, sys, time
 
 sys.path.insert(0, "/tmp/zhouxu_qa")
 from cdp import CDP, connect, http_json
+from dateutil import day_iso
+from serve import start_server
 
 OUT = "/Users/macbookpro/Documents/Codex/2026-11-11/ru-gu/work/qa"
 BASE = "http://127.0.0.1:4173/?v=20261125-7"
+ROOT = "/Users/macbookpro/Documents/Codex/2026-11-11/ru-gu/mvp"
+D1 = day_iso(1)
+D2 = day_iso(2)
+D1_ICS = D1.replace("-", "")
 os.makedirs(OUT, exist_ok=True)
 
 results = []
@@ -40,9 +46,9 @@ SEED = """
     category:'civil', action:'做点事'};
   const mk = (o) => Object.assign({status:'todo'}, base, o);
   const rows = [];
-  rows.push(mk({id:'e-exam', title:'省考笔试', status:'exam', deadline:'2026-11-26', time:'09:30', endTime:'11:00'}));
-  rows.push(mk({id:'e-ddl', title:'课程作业', category:'school', status:'coursework', deadline:'2026-11-26', time:'10:30'}));
-  rows.push(mk({id:'e-guess', title:'产品经理面试', status:'interview', deadline:'2026-11-27', time:'14:30'}));
+  rows.push(mk({id:'e-exam', title:'省考笔试', status:'exam', deadline:'__D1__', time:'09:30', endTime:'11:00'}));
+  rows.push(mk({id:'e-ddl', title:'课程作业', category:'school', status:'coursework', deadline:'__D1__', time:'10:30'}));
+  rows.push(mk({id:'e-guess', title:'产品经理面试', status:'interview', deadline:'__D2__', time:'14:30'}));
   localStorage.setItem('zhouxu-mvp-v2', JSON.stringify(rows));
   location.reload();
   return true;
@@ -51,6 +57,8 @@ SEED = """
 
 
 async def main():
+    srv, base = start_server(ROOT)
+    BASE = base + "?v=20261125-7"
     chrome = subprocess.Popen([
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
         "--headless=new", "--disable-gpu", "--no-first-run", "--hide-scrollbars",
@@ -75,6 +83,7 @@ async def main():
                        deviceScaleFactor=1, mobile=False)
 
         async def ev(expr):
+            expr = expr.replace("__D1__", D1).replace("__D2__", D2)
             r = await cdp.call("Runtime.evaluate", expression=expr,
                                 returnByValue=True, awaitPromise=True)
             if r.get("exceptionDetails"):
@@ -83,6 +92,9 @@ async def main():
 
         await cdp.call("Page.navigate", url=BASE)
         await asyncio.sleep(2.5)
+        # 每次从干净状态开始：上一轮跑剩的 localStorage 会混进来
+        await ev("localStorage.clear(); location.reload(); true")
+        await asyncio.sleep(2.0)
         await ev(SEED)
         await asyncio.sleep(2.5)
 
@@ -182,9 +194,9 @@ async def main():
 
         # ---------- 7. 导出的 ICS 用真实结束时刻 ----------
         ics = await ev("buildICSText()")
-        check("7a 导出写的是真实 DTEND", ("DTSTART:20261126T093000" in ics) and ("DTEND:20261126T110000" in ics), True)
+        check("7a 导出写的是真实 DTEND", (f"DTSTART:{D1_ICS}T093000" in ics) and (f"DTEND:{D1_ICS}T110000" in ics), True)
         check("7b 截止型导出成 30 分钟短区间",
-              ("DTSTART:20261126T103000" in ics) and ("DTEND:20261126T110000" in ics), True)
+              (f"DTSTART:{D1_ICS}T103000" in ics) and (f"DTEND:{D1_ICS}T110000" in ics), True)
 
         errors = []
         for e in cdp.events:
@@ -203,6 +215,7 @@ async def main():
             print("未通过:", r["check"], "->", json.dumps(r["value"], ensure_ascii=False))
     finally:
         chrome.terminate()
+        srv.terminate()
 
 
 asyncio.run(main())

@@ -13,10 +13,15 @@ import asyncio, base64, json, os, subprocess, sys, time
 
 sys.path.insert(0, "/tmp/zhouxu_qa")
 from cdp import CDP, connect, http_json
+from dateutil import day_iso, bare_weekday_iso, next_week_weekday_iso
+from serve import start_server
 
 BASE = "http://127.0.0.1:4173/?v=20261125-2"
 OUT = "/Users/macbookpro/Documents/Codex/2026-11-11/ru-gu/work/qa"
 ROOT = "/Users/macbookpro/Documents/Codex/2026-11-11/ru-gu/mvp"
+# 种子日期跟着"今天"走；D3 用来做"手动改日期"，避开和"下周四"撞上
+D1 = day_iso(1)
+D3 = day_iso(3)
 os.makedirs(OUT, exist_ok=True)
 
 results = []
@@ -115,35 +120,34 @@ DELETE_SELECTED = """
 
 SEED_SAME_DAY = """
 (() => {
-  const key = 'zhouxu-mvp-v2';
-  const tasks = JSON.parse(localStorage.getItem(key) || '[]');
-  tasks.push({
+  // 只留这两条：示例数据里的任务日期是跟着"今天"走的，
+  // 和测试任务撞上同一天会让"补完时刻后软提示消失"这条断言误判。
+  // 直接改应用自己的 state 再保存，不走 localStorage + reload，
+  // 免得页面卸载时把旧状态又写回去。
+  state.tasks = [{
     id: 'qa-a', title: '数据课程作业', category: 'school', dateState: 'explicit',
-    deadline: '2026-11-26', time: '', action: '提交实验报告', urgency: 'high',
+    deadline: '__D1__', time: '', action: '提交实验报告', urgency: 'high',
     status: 'coursework', needsReview: false, sourceType: 'text',
     sourceText: '交作业', sourceUrl: '', sourceImage: '', context: '',
     selectedForConflict: false
-  });
-  tasks.push({
+  }, {
     id: 'qa-b', title: '产品经理面试', category: 'recruiting', dateState: 'explicit',
-    deadline: '2026-11-26', time: '', action: '准备面试', urgency: 'high',
+    deadline: '__D1__', time: '', action: '准备面试', urgency: 'high',
     status: 'interview', needsReview: false, sourceType: 'text',
     sourceText: '周四产品经理面试', sourceUrl: '', sourceImage: '', context: '',
     selectedForConflict: false
-  });
-  localStorage.setItem(key, JSON.stringify(tasks));
-  location.reload();
+  }];
+  save();
+  renderAll();
   return true;
 })()
 """
 
 SEED_SAME_DAY_WITH_TIME = """
 (() => {
-  const key = 'zhouxu-mvp-v2';
-  const tasks = JSON.parse(localStorage.getItem(key) || '[]');
-  tasks.forEach(t => { if (t.id === 'qa-a' || t.id === 'qa-b') t.time = '19:00'; });
-  localStorage.setItem(key, JSON.stringify(tasks));
-  location.reload();
+  state.tasks.forEach(t => { if (t.id === 'qa-a' || t.id === 'qa-b') t.time = '19:00'; });
+  save();
+  renderAll();
   return true;
 })()
 """
@@ -189,8 +193,8 @@ def check(name, value, expect):
 
 
 async def main():
-    srv = subprocess.Popen(["python3", "-m", "http.server", "4173", "--directory", ROOT],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    srv, base = start_server(ROOT)
+    BASE = base + "?v=20261125-2"
     chrome = subprocess.Popen([
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
         "--headless=new", "--disable-gpu", "--no-first-run", "--hide-scrollbars",
@@ -216,6 +220,7 @@ async def main():
                        deviceScaleFactor=1, mobile=False)
 
         async def ev(expr):
+            expr = expr.replace("__D1__", D1).replace("__D3__", D3)
             r = await cdp.call("Runtime.evaluate", expression=expr,
                                 returnByValue=True, awaitPromise=True)
             if r.get("exceptionDetails"):
@@ -228,6 +233,9 @@ async def main():
                 f.write(base64.b64decode(s["data"]))
 
         await cdp.call("Page.navigate", url=BASE)
+        await asyncio.sleep(2.0)
+        # 每次从干净状态开始：上一轮跑剩的 localStorage 会混进来
+        await ev("localStorage.clear(); location.reload(); true")
         await asyncio.sleep(2.0)
         await ev("localStorage.clear(); location.reload();")
         await asyncio.sleep(2.0)
@@ -277,7 +285,7 @@ async def run_checks(cdp, ev):
     await ev(STEP_CAPTURE_TEXT % "周四产品经理面试")
     await asyncio.sleep(1.0)
     r = await ev(READ_REVIEW)
-    check("3a 裸星期推算出日期", r["deadline"], "2026-11-26")
+    check("3a 裸星期推算出日期", r["deadline"], bare_weekday_iso("四"))
     check("3b 标题剥离星期", r["title"], "产品经理面试")
     check("3c 分类为秋招", r["category"], "recruiting")
     check("3d 进度为面试", r["status"], "interview")
@@ -298,11 +306,13 @@ async def run_checks(cdp, ev):
     await ev(STEP_CAPTURE_TEXT % "下周四产品经理终面")
     await asyncio.sleep(1.0)
     r = await ev(READ_REVIEW)
-    check("2a0 下周四推算到 12/3", r["deadline"], "2026-12-03")
+    check("2a0 下周四推算到下周周四", r["deadline"], next_week_weekday_iso("四"))
     check("2a0b 标题是终面不是面试", r["title"], "产品经理终面")
-    r = await ev(CHANGE_DEADLINE % "2026-11-26")
-    check("2a 手改日期后下一步同步", ("11/26" in r["action"]) or ("11月26" in r["action"]), True)
-    check("2b 描述里不再出现旧日期", ("12/3" not in r["action"]) and ("12月3" not in r["action"]), True)
+    r = await ev(CHANGE_DEADLINE % D3)
+    d3_m, d3_d = D3[5:7].lstrip("0"), D3[8:10].lstrip("0")
+    old_m, old_d = next_week_weekday_iso("四")[5:7].lstrip("0"), next_week_weekday_iso("四")[8:10].lstrip("0")
+    check("2a 手改日期后下一步同步", (f"{d3_m}/{d3_d}" in r["action"]) or (f"{d3_m}月{d3_d}日" in r["action"]), True)
+    check("2b 描述里不再出现旧日期", (f"{old_m}/{old_d}" not in r["action"]) and (f"{old_m}月{old_d}日" not in r["action"]), True)
     check("2c 推算依据标出手动修改", "手动改为" in r["basis"], True)
 
     r = await ev(CHANGE_CATEGORY % "school")

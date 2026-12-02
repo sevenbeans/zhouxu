@@ -15,9 +15,13 @@ import asyncio, base64, json, os, subprocess, sys, time
 
 sys.path.insert(0, "/tmp/zhouxu_qa")
 from cdp import CDP, connect, http_json
+from dateutil import (day_iso, month_day_iso, month_end_iso, month_day_is_shifted,
+                      next_week_weekday_iso, pure_month_day_iso)
+from serve import start_server
 
 OUT = "/Users/macbookpro/Documents/Codex/2026-11-11/ru-gu/work/qa"
 BASE = "http://127.0.0.1:4173/?v=20261125-9"
+ROOT = "/Users/macbookpro/Documents/Codex/2026-11-11/ru-gu/mvp"
 os.makedirs(OUT, exist_ok=True)
 
 results = []
@@ -54,6 +58,8 @@ READ = """
 
 
 async def main():
+    srv, base = start_server(ROOT)
+    BASE = base + "?v=20261125-9"
     chrome = subprocess.Popen([
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
         "--headless=new", "--disable-gpu", "--no-first-run", "--hide-scrollbars",
@@ -87,15 +93,18 @@ async def main():
 
         await cdp.call("Page.navigate", url=BASE)
         await asyncio.sleep(2.5)
+        # 每次从干净状态开始：上一轮跑剩的 localStorage 会混进来
+        await ev("localStorage.clear(); location.reload(); true")
+        await asyncio.sleep(2.0)
 
         # 相对天数：中文数字
         cases = [
-            ("两天后", "2026-11-27"),
-            ("三天后", "2026-11-28"),
-            ("两天之后", "2026-11-27"),
-            ("十天后", "2026-12-05"),
-            ("一周后", "2026-12-02"),
-            ("三天内", "2026-11-28"),
+            ("两天后", day_iso(2)),
+            ("三天后", day_iso(3)),
+            ("两天之后", day_iso(2)),
+            ("十天后", day_iso(10)),
+            ("一周后", day_iso(7)),
+            ("三天内", day_iso(3)),
         ]
         for text, want in cases:
             r = await ev(READ % json.dumps(text))
@@ -103,11 +112,11 @@ async def main():
 
         # 带前缀的月日
         cases = [
-            ("下个月3号", "2026-12-03"),
-            ("下个月三号交材料", "2026-12-03"),
-            ("下个月底", "2026-12-31"),
-            ("本月3号", "2026-12-03"),
-            ("这个月15号", "2026-12-15"),
+            ("下个月3号", month_day_iso(3, "下个月")),
+            ("下个月三号交材料", month_day_iso(3, "下个月")),
+            ("下个月底", month_end_iso("下个月")),
+            ("本月3号", month_day_iso(3, "本月")),
+            ("这个月15号", month_day_iso(15, "本月")),
         ]
         for text, want in cases:
             r = await ev(READ % json.dumps(text))
@@ -123,16 +132,20 @@ async def main():
 
         # 顺延要说明依据
         r = await ev(READ % json.dumps("本月3号"))
-        check("4 已过去的日期说明依据", ("已经过去" in r["basis"]) and ("下个月" in r["basis"]), True)
+        if month_day_is_shifted(3, "本月"):
+            check("4 已过去的日期说明依据", ("已经过去" in r["basis"]) and ("下个月" in r["basis"]), True)
+        else:
+            check("4 本月日期未过时按本月计算", r["basis"], "原文写的是本月3号")
 
         # 原有表达不受影响
         cases = [
-            ("2026年12月20日截止", "2026-12-20"),
-            ("12月3日晚上8点组会", "2026-12-03"),
-            ("下周五下午2点产品经理面试", "2026-12-04"),
-            ("后天交报告", "2026-11-27"),
-            ("大后天面试", "2026-11-28"),
-            ("明天下午3点面试", "2026-11-26"),
+            ("2027年06月20日截止", "2027-06-20"),
+            ("12月3日晚上8点组会", pure_month_day_iso(12, 3)),
+            ("下周五下午2点产品经理面试", next_week_weekday_iso("五")),
+            ("后天交报告", day_iso(2)),
+            ("大后天面试", day_iso(3)),
+            # "下周日"曾经被算成"上周日"，整整差一周，这里钉住它
+            ("下周日产品经理面试", next_week_weekday_iso("日")),
         ]
         for text, want in cases:
             r = await ev(READ % json.dumps(text))
@@ -164,7 +177,7 @@ async def main():
           };
         })()
         """)
-        check("6a 粘贴后日期回填", r["dateValue"], "2026-11-27")
+        check("6a 粘贴后日期回填", r["dateValue"], day_iso(2))
         check("6b 标题是交实验报告", r["title"], "交实验报告")
         check("6c 推算依据写明 2 天后", ("2 天后" in r["basis"]), True)
 
@@ -185,6 +198,7 @@ async def main():
             print("未通过:", r["check"], "->", json.dumps(r["value"], ensure_ascii=False))
     finally:
         chrome.terminate()
+        srv.terminate()
 
 
 asyncio.run(main())

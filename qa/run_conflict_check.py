@@ -19,9 +19,14 @@ import asyncio, base64, json, os, subprocess, sys, time
 
 sys.path.insert(0, "/tmp/zhouxu_qa")
 from cdp import CDP, connect, http_json
+from dateutil import day_iso
+from serve import start_server
 
 ROOT = "/Users/macbookpro/Documents/Codex/2026-11-11/ru-gu/mvp"
 OUT = "/Users/macbookpro/Documents/Codex/2026-11-11/ru-gu/work/qa"
+# 种子日期跟着"今天"走，保证永远落在未来七天窗口内
+D1 = day_iso(1)
+D2 = day_iso(2)
 BASE = "http://127.0.0.1:4173/?v=20261125-2"
 os.makedirs(OUT, exist_ok=True)
 
@@ -52,11 +57,11 @@ SEED = """
   };
   const mk = (o) => Object.assign({ action: o.title, status: 'todo' }, base, o);
   localStorage.setItem(key, JSON.stringify([
-    mk({ id: 'qa-hw',  title: '数据课程作业', category: 'school', status: 'coursework', deadline: '2026-11-26', time: '15:00' }),
-    mk({ id: 'qa-itv', title: '产品经理面试', status: 'interview', deadline: '2026-11-26', time: '14:30' }),
-    mk({ id: 'qa-e1',  title: '中国移动笔试', status: 'exam', deadline: '2026-11-27', time: '19:00' }),
-    mk({ id: 'qa-e2',  title: '农业银行笔试', status: 'exam', deadline: '2026-11-27', time: '19:00' }),
-    mk({ id: 'qa-far', title: '很远的事情', status: 'interview', deadline: '2026-11-27', time: '09:00' })
+    mk({ id: 'qa-hw',  title: '数据课程作业', category: 'school', status: 'coursework', deadline: '__D1__', time: '15:00' }),
+    mk({ id: 'qa-itv', title: '产品经理面试', status: 'interview', deadline: '__D1__', time: '14:30' }),
+    mk({ id: 'qa-e1',  title: '中国移动笔试', status: 'exam', deadline: '__D2__', time: '19:00' }),
+    mk({ id: 'qa-e2',  title: '农业银行笔试', status: 'exam', deadline: '__D2__', time: '19:00' }),
+    mk({ id: 'qa-far', title: '很远的事情', status: 'interview', deadline: '__D2__', time: '09:00' })
   ]));
   location.reload();
   return true;
@@ -83,8 +88,8 @@ READ_CONFLICTS = """
 
 
 async def main():
-    srv = subprocess.Popen(["python3", "-m", "http.server", "4173", "--directory", ROOT],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    srv, base = start_server(ROOT)
+    BASE = base + "?v=20261125-2"
     chrome = subprocess.Popen([
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
         "--headless=new", "--disable-gpu", "--no-first-run", "--hide-scrollbars",
@@ -109,6 +114,7 @@ async def main():
                        deviceScaleFactor=1, mobile=False)
 
         async def ev(expr):
+            expr = expr.replace("__D1__", D1).replace("__D2__", D2)
             r = await cdp.call("Runtime.evaluate", expression=expr,
                                 returnByValue=True, awaitPromise=True)
             if r.get("exceptionDetails"):
@@ -122,6 +128,9 @@ async def main():
 
         await cdp.call("Page.navigate", url=BASE)
         await asyncio.sleep(2.2)
+        # 每次从干净状态开始：上一轮跑剩的 localStorage 会混进来
+        await ev("localStorage.clear(); location.reload(); true")
+        await asyncio.sleep(2.0)
         await ev("localStorage.clear(); location.reload();")
         await asyncio.sleep(2.2)
 
@@ -224,11 +233,11 @@ async def run_checks(ev, shot):
       const key = 'zhouxu-mvp-v2';
       const tasks = JSON.parse(localStorage.getItem(key));
       const hw = tasks.find(t => t.id === 'qa-hw');
-      hw.time = '11:00'; hw.deadline = '2026-11-26';
+      hw.time = '11:00'; hw.deadline = '__D1__';
       const itv = tasks.find(t => t.id === 'qa-itv');
-      itv.time = '14:30'; itv.deadline = '2026-11-26';
+      itv.time = '14:30'; itv.deadline = '__D1__';
       const far = tasks.find(t => t.id === 'qa-far');
-      far.deadline = '2026-11-27'; far.time = '09:00';
+      far.deadline = '__D2__'; far.time = '09:00';
       localStorage.setItem(key, JSON.stringify(tasks));
       location.reload();
       return true;
@@ -245,9 +254,9 @@ async def run_checks(ev, shot):
       const key = 'zhouxu-mvp-v2';
       const tasks = JSON.parse(localStorage.getItem(key));
       const hw = tasks.find(t => t.id === 'qa-hw');
-      hw.time = '15:00'; hw.deadline = '2026-11-26';
+      hw.time = '15:00'; hw.deadline = '__D1__';
       const itv = tasks.find(t => t.id === 'qa-itv');
-      itv.time = '15:00'; itv.deadline = '2026-11-26'; itv.status = 'coursework';
+      itv.time = '15:00'; itv.deadline = '__D1__'; itv.status = 'coursework';
       itv.category = 'school';
       localStorage.setItem(key, JSON.stringify(tasks));
       location.reload();
@@ -272,7 +281,7 @@ async def run_checks(ev, shot):
       const itv = tasks.find(t => t.id === 'qa-itv');
       itv.time = ''; itv.status = 'interview';
       const far = tasks.find(t => t.id === 'qa-far');
-      far.deadline = '2026-11-26'; far.time = '';
+      far.deadline = '__D1__'; far.time = '';
       localStorage.setItem(key, JSON.stringify(tasks));
       location.reload();
       return true;
@@ -290,12 +299,12 @@ async def run_checks(ev, shot):
       const key = 'zhouxu-mvp-v2';
       const tasks = JSON.parse(localStorage.getItem(key));
       const hw = tasks.find(t => t.id === 'qa-hw');
-      hw.time = '15:00'; hw.deadline = '2026-11-26'; hw.needsReview = true;
+      hw.time = '15:00'; hw.deadline = '__D1__'; hw.needsReview = true;
       const itv = tasks.find(t => t.id === 'qa-itv');
-      itv.time = '14:30'; itv.deadline = '2026-11-26'; itv.status = 'interview';
+      itv.time = '14:30'; itv.deadline = '__D1__'; itv.status = 'interview';
       itv.needsReview = true;
       const far = tasks.find(t => t.id === 'qa-far');
-      far.deadline = '2026-11-27'; far.time = '09:00';
+      far.deadline = '__D2__'; far.time = '09:00';
       localStorage.setItem(key, JSON.stringify(tasks));
       location.reload();
       return true;
@@ -345,13 +354,13 @@ async def run_checks(ev, shot):
       const key = 'zhouxu-mvp-v2';
       const tasks = JSON.parse(localStorage.getItem(key));
       const hw = tasks.find(t => t.id === 'qa-hw');
-      hw.time = '15:00'; hw.deadline = '2026-11-26'; hw.needsReview = false;
+      hw.time = '15:00'; hw.deadline = '__D1__'; hw.needsReview = false;
       hw.status = 'coursework'; hw.category = 'school';
       const itv = tasks.find(t => t.id === 'qa-itv');
-      itv.time = '14:30'; itv.deadline = '2026-11-26'; itv.needsReview = false;
+      itv.time = '14:30'; itv.deadline = '__D1__'; itv.needsReview = false;
       itv.status = 'interview'; itv.category = 'recruiting';
       const far = tasks.find(t => t.id === 'qa-far');
-      far.deadline = '2026-11-27'; far.time = '09:00';
+      far.deadline = '__D2__'; far.time = '09:00';
       localStorage.setItem(key, JSON.stringify(tasks));
       location.reload();
       return true;

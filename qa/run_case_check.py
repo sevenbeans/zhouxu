@@ -12,6 +12,7 @@ import asyncio, base64, json, os, subprocess, sys, time
 
 sys.path.insert(0, "/tmp/zhouxu_qa")
 from cdp import CDP, connect, http_json
+from serve import start_server
 
 ROOT = "/Users/macbookpro/Documents/Codex/2026-11-11/ru-gu/docs"
 OUT = "/Users/macbookpro/Documents/Codex/2026-11-11/ru-gu/work/qa"
@@ -62,8 +63,8 @@ PROBE = """
 
 
 async def main():
-    srv = subprocess.Popen(["python3", "-m", "http.server", "4174", "--directory", ROOT],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    srv, base = start_server(ROOT)
+    BASE = base + "case/index.html"
     chrome = subprocess.Popen([
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
         "--headless=new", "--disable-gpu", "--no-first-run", "--hide-scrollbars",
@@ -96,6 +97,10 @@ async def main():
             await cdp.call("Emulation.setDeviceMetricsOverride", width=w, height=h,
                           deviceScaleFactor=1, mobile=mobile)
             await cdp.call("Page.navigate", url=BASE)
+            await asyncio.sleep(1.6)
+            # 每次从干净状态开始：上一轮跑剩的 localStorage 会混进来
+            await cdp.call("Runtime.evaluate",
+                           expression="localStorage.clear(); location.reload(); true")
             await asyncio.sleep(1.6)
             res = await cdp.call("Runtime.evaluate", expression=PROBE, returnByValue=True)
             val = res["result"]["value"]

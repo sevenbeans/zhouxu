@@ -13,9 +13,13 @@ import asyncio, base64, json, os, subprocess, sys, time
 
 sys.path.insert(0, "/tmp/zhouxu_qa")
 from cdp import CDP, connect, http_json
+from dateutil import day_iso
+from serve import start_server
 
 ROOT = "/Users/macbookpro/Documents/Codex/2026-11-11/ru-gu/mvp"
 OUT = "/Users/macbookpro/Documents/Codex/2026-11-11/ru-gu/work/qa"
+# 种子日期跟着"今天"走，保证落在未来七天窗口内
+D1 = day_iso(1)
 BASE = "http://127.0.0.1:4173/?v=20261125-5"
 os.makedirs(OUT, exist_ok=True)
 
@@ -43,9 +47,9 @@ SEED = """
   const mk = (o) => Object.assign({status:'todo', action:'做点事'}, base, o);
   localStorage.setItem('zhouxu-mvp-v2', JSON.stringify([
     mk({id:'x-hw', title:'课程作业', category:'school', status:'coursework',
-        deadline:'2026-11-26', time:'15:00', urgency:'low'}),
+        deadline:'__D1__', time:'15:00', urgency:'low'}),
     mk({id:'x-itv', title:'产品经理面试', status:'interview',
-        deadline:'2026-11-26', time:'14:30', urgency:'high'})
+        deadline:'__D1__', time:'14:30', urgency:'high'})
   ]));
   location.reload();
   return true;
@@ -54,6 +58,8 @@ SEED = """
 
 
 async def main():
+    srv, base = start_server(ROOT)
+    BASE = base + "?v=20261125-5"
     chrome = subprocess.Popen([
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
         "--headless=new", "--disable-gpu", "--no-first-run", "--hide-scrollbars",
@@ -81,6 +87,7 @@ async def main():
             "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"))
 
         async def ev(expr):
+            expr = expr.replace("__D1__", D1)
             r = await cdp.call("Runtime.evaluate", expression=expr,
                                 returnByValue=True, awaitPromise=True)
             if r.get("exceptionDetails"):
@@ -94,6 +101,9 @@ async def main():
 
         await cdp.call("Page.navigate", url=BASE)
         await asyncio.sleep(2.5)
+        # 每次从干净状态开始：上一轮跑剩的 localStorage 会混进来
+        await ev("localStorage.clear(); location.reload(); true")
+        await asyncio.sleep(2.0)
         await ev(SEED)
         await asyncio.sleep(2.5)
 
@@ -161,8 +171,9 @@ async def main():
           titles: [...d.querySelectorAll('.event-title')].map(x => x.innerText)
         })))()
         """)
-        first_day = r[0]["titles"] if r else []
-        check("4a 同一天高紧急排前面", first_day[:2], ["产品经理面试", "课程作业"])
+        same_day = next((d["titles"] for d in r if "课程作业" in d["titles"]), None)
+        check("4a 同一天高紧急排前面", same_day[:2] if same_day else None,
+              ["产品经理面试", "课程作业"])
 
         # ---------- 5/6. 确认页白话 + 折叠 ----------
         await ev("openReview('x-hw')")
@@ -201,6 +212,7 @@ async def main():
             print("未通过:", r["check"], "->", json.dumps(r["value"], ensure_ascii=False))
     finally:
         chrome.terminate()
+        srv.terminate()
 
 
 asyncio.run(main())

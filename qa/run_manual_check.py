@@ -4,10 +4,14 @@ import asyncio, json, os, subprocess, sys, time
 
 sys.path.insert(0, "/tmp/zhouxu_qa")
 from cdp import CDP, connect, http_json
+from dateutil import day_iso
+from serve import start_server
 
 ROOT = "/Users/macbookpro/Documents/Codex/2026-11-11/ru-gu/mvp"
 OUT = "/Users/macbookpro/Documents/Codex/2026-11-11/ru-gu/work/qa"
 BASE = "http://127.0.0.1:4173/?v=20261125-2"
+D2 = day_iso(2)
+D3 = day_iso(3)
 
 results = []
 
@@ -84,8 +88,8 @@ CLICK_SAVE = """
 
 
 async def main():
-    srv = subprocess.Popen(["python3", "-m", "http.server", "4173", "--directory", ROOT],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    srv, base = start_server(ROOT)
+    BASE = base + "?v=20261125-2"
     chrome = subprocess.Popen([
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
         "--headless=new", "--disable-gpu", "--no-first-run", "--hide-scrollbars",
@@ -108,6 +112,7 @@ async def main():
         await cdp.call("Log.enable")
 
         async def ev(expr):
+            expr = expr.replace("__D2__", D2).replace("__D3__", D3)
             r = await cdp.call("Runtime.evaluate", expression=expr,
                                 returnByValue=True, awaitPromise=True)
             if r.get("exceptionDetails"):
@@ -116,6 +121,9 @@ async def main():
 
         await cdp.call("Page.navigate", url=BASE)
         await asyncio.sleep(2.2)
+        # 每次从干净状态开始：上一轮跑剩的 localStorage 会混进来
+        await ev("localStorage.clear(); location.reload(); true")
+        await asyncio.sleep(2.0)
         await ev("localStorage.clear(); location.reload()")
         await asyncio.sleep(2.2)
 
@@ -171,10 +179,10 @@ async def run_checks(ev):
     check("m12 仍然没有新增记录", r["taskCount"], before)
 
     # 4. 补上日期
-    await ev(FILL % ("数据课程作业", "提交实验报告", "2026-11-28", "2026-11-28"))
+    await ev(FILL % ("数据课程作业", "提交实验报告", D2, D2))
     r = await ev(CLICK_SAVE)
     check("m13 补齐后能提交", r["newest"]["title"], "数据课程作业")
-    check("m14 日期写入正确", r["newest"]["deadline"], "2026-11-28")
+    check("m14 日期写入正确", r["newest"]["deadline"], D2)
     check("m15 进入待确认状态", r["newest"]["needsReview"], True)
     check("m16 弹窗已关闭", r["dlgOpen"], False)
     check("m17 记录数增加", r["taskCount"], before + 1)
@@ -196,7 +204,7 @@ async def run_checks(ev):
       document.querySelector('[data-capture-mode="manual"]').click();
       document.querySelector('#manualTitle').value = '产品规格作业';
       document.querySelector('#manualAction').value = '写完文档';
-      document.querySelector('#manualDeadline').value = '2026-11-29';
+      document.querySelector('#manualDeadline').value = '__D3__';
       document.querySelector('#manualCategory').value = 'school';
       document.querySelector('#manualStatus').value = 'coursework';
       document.querySelector('#manualUrgency').value = 'high';
@@ -232,7 +240,7 @@ async def run_checks(ev):
       document.querySelector('[data-capture-mode="manual"]').click();
       document.querySelector('#manualTitle').value = '数据课程作业';
       document.querySelector('#manualAction').value = '再写一次';
-      document.querySelector('#manualDeadline').value = '2026-11-28';
+      document.querySelector('#manualDeadline').value = '__D2__';
       document.querySelector('#saveCapture').click();
       const tasks = JSON.parse(localStorage.getItem('zhouxu-mvp-v2')||'[]');
       return {count: tasks.length, toast: document.querySelector('#toast').textContent};
