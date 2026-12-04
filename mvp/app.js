@@ -1886,7 +1886,7 @@ function saveCapture() {
                 inferred.categoryWord ? `（依据「${inferred.categoryWord}」）` : ""
               }`
             : "",
-          parsedTime?.assumed ? `时刻按${parsedTime.assumed}：原文「${parsedTime.matched}」` : "",
+          parsedTime?.assumed ? `时刻${parsedTime.assumed}：原文「${parsedTime.matched}」` : "",
         ]
           .filter(Boolean)
           .join("；"),
