@@ -182,6 +182,57 @@ async def main():
         r = await ev("window.ZhouxuParser.parseTimeExpression('明天14:30面试')")
         check("3z 冒号写法保留分钟", r["time"], "14:30")
 
+        # ---------- 4. 考试也是"人必须到场"，登记的是开始时刻 ----------
+        # 用户原话：写"下周二3点期末考"，系统把 15:00 当成了截止时刻。
+        # 根因：「考试」只在分类词表里，不在进度词表里，进度落到"待提交"。
+        await ev("localStorage.clear(); location.reload(); true")
+        await asyncio.sleep(2.0)
+        await ev(CAPTURE % json.dumps("下周二3点期末考"))
+        await asyncio.sleep(2)
+        r = await ev("""
+        (() => {
+          const f = document.querySelector('#reviewForm');
+          const task = state.tasks[0];
+          return {
+            status: task.status,
+            category: task.category,
+            time: task.time,
+            title: task.title,
+            dateLabel: document.querySelector('#reviewDeadlineLabel').innerText,
+            timeLabel: document.querySelector('#reviewTimeLabel').innerText,
+            durationLabel: document.querySelector('#reviewDurationLabel').innerText,
+            endHidden: f.querySelector('#reviewEndTimeField').classList.contains('hidden'),
+            occupancy: document.querySelector('#reviewOccupancy').innerText,
+            action: task.action
+          };
+        })()
+        """)
+        check("4a 期末考识别成考试", r["status"], "test")
+        check("4b 分类是学校", r["category"], "school")
+        check("4c 时刻是 15:00", r["time"], "15:00")
+        check("4d 字段变成开始日期", r["dateLabel"], "开始日期")
+        check("4e 字段变成开始时间", r["timeLabel"], "开始时间")
+        check("4f 时长标签写明是考试", ("考试" in r["durationLabel"]), True)
+        check("4g 结束时间字段出现", r["endHidden"], False)
+        check("4h 冲突按占用时段算", ("15:00" in r["occupancy"]) and ("17:00" in r["occupancy"]), True)
+        check("4i 下一步不是核对截止", ("考试" in r["action"]), True)
+
+        # 作业仍然是截止型，不能被"考试"带跑
+        r = await ev("""
+        (() => {
+          const t = window.ZhouxuParser.inferTask('下周二3点交数据结构课程作业');
+          return {status: t.status, category: t.category};
+        })()
+        """)
+        check("4j 作业仍是待提交", [r["status"], r["category"]], ["coursework", "school"])
+        r = await ev("""
+        (() => {
+          const t = window.ZhouxuParser.inferTask('下周二3点省考笔试');
+          return {status: t.status, category: t.category};
+        })()
+        """)
+        check("4k 省考笔试仍是笔试", [r["status"], r["category"]], ["exam", "civil"])
+
         errors = []
         for e in cdp.events:
             if e.get("method") == "Runtime.exceptionThrown":

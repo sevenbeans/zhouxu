@@ -149,6 +149,84 @@
       "ok": true,
       "value": "14:30",
       "expect": "14:30"
+    },
+    {
+      "check": "4a 期末考识别成考试",
+      "ok": true,
+      "value": "test",
+      "expect": "test"
+    },
+    {
+      "check": "4b 分类是学校",
+      "ok": true,
+      "value": "school",
+      "expect": "school"
+    },
+    {
+      "check": "4c 时刻是 15:00",
+      "ok": true,
+      "value": "15:00",
+      "expect": "15:00"
+    },
+    {
+      "check": "4d 字段变成开始日期",
+      "ok": true,
+      "value": "开始日期",
+      "expect": "开始日期"
+    },
+    {
+      "check": "4e 字段变成开始时间",
+      "ok": true,
+      "value": "开始时间",
+      "expect": "开始时间"
+    },
+    {
+      "check": "4f 时长标签写明是考试",
+      "ok": true,
+      "value": true,
+      "expect": true
+    },
+    {
+      "check": "4g 结束时间字段出现",
+      "ok": true,
+      "value": false,
+      "expect": false
+    },
+    {
+      "check": "4h 冲突按占用时段算",
+      "ok": true,
+      "value": true,
+      "expect": true
+    },
+    {
+      "check": "4i 下一步不是核对截止",
+      "ok": true,
+      "value": true,
+      "expect": true
+    },
+    {
+      "check": "4j 作业仍是待提交",
+      "ok": true,
+      "value": [
+        "coursework",
+        "school"
+      ],
+      "expect": [
+        "coursework",
+        "school"
+      ]
+    },
+    {
+      "check": "4k 省考笔试仍是笔试",
+      "ok": true,
+      "value": [
+        "exam",
+        "civil"
+      ],
+      "expect": [
+        "exam",
+        "civil"
+      ]
     }
   ],
   "errors": []
