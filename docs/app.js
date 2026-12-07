@@ -1864,6 +1864,13 @@ function saveCapture() {
       if (roomNumber) {
         extractedTitle = extractedTitle.replace(roomNumber, "").trim() || extractedTitle;
       }
+      // 同一串数字在不同语境里叫法不同：会议里是会议号/房间号，
+      // 考试里更可能是课号或考场号。写清叫法，用户一眼能判断识别对不对。
+      const codeLabel = /(会议|汇报|面谈|腾讯|房间|教室)/.test(segment)
+        ? "会议号/房间号"
+        : /(课|考试|期末|测验|统考|模考|补考|实验)/.test(segment)
+          ? "课号/考场号"
+          : "编号";
       const inferred = window.ZhouxuParser.inferTask(segment);
       const category = inferred?.category || "recruiting";
       const status = inferred?.status || "todo";
@@ -1887,7 +1894,7 @@ function saveCapture() {
         action: buildAutoAction(category, deadline, status),
         actionAuto: true,
         context: roomNumber
-          ? `${/(会议|房间|教室|腾讯|面谈)/.test(segment) ? "会议号/房间号" : "编号"}：${roomNumber}`
+          ? `${codeLabel}：${roomNumber}`
           : "",
         autoFilled: true,
         prefillNote: [
