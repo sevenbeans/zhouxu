@@ -233,6 +233,56 @@ async def main():
         """)
         check("4k 省考笔试仍是笔试", [r["status"], r["category"]], ["exam", "civil"])
 
+        # ---------- 5. 紧跟时刻的编号不能被当成分钟 ----------
+        # 用户原话：输入"下周三3点5001期末考"，5001 是课号，却被识别成 3:50 开考。
+        await ev("localStorage.clear(); location.reload(); true")
+        await asyncio.sleep(2.0)
+        await ev(CAPTURE % json.dumps("下周三3点5001期末考"))
+        await asyncio.sleep(2)
+        r = await ev("""
+        (() => {
+          const task = state.tasks[0];
+          return {
+            time: task.time,
+            title: task.title,
+            context: task.context,
+            status: task.status,
+            timeLabel: document.querySelector('#reviewTimeLabel').innerText,
+            occupancy: document.querySelector('#reviewOccupancy').innerText
+          };
+        })()
+        """)
+        check("5a 课号不被当成分钟", r["time"], "15:00")
+        check("5b 课号从标题里拿掉", r["title"], "期末考")
+        check("5c 课号进补充说明", ("5001" in r["context"]), True)
+        check("5d 补充说明不谎称会议号", ("会议号" not in r["context"]), True)
+        check("5e 仍然是考试", r["status"], "test")
+        check("5f 占用时段从 15:00 起", ("15:00" in r["occupancy"]), True)
+
+        # 两位分钟照旧要认得出来
+        for raw, want in [
+            ("下周三3点50期末考", "15:50"),
+            ("下周三3点05期末考", "15:05"),
+            ("下周三3点5分期末考", "15:05"),
+            ("下周三3点半期末考", "15:30"),
+            ("下周三15:30期末考", "15:30"),
+        ]:
+            r = await ev("window.ZhouxuParser.parseTimeExpression(%s)" % json.dumps(raw))
+            check("5g 分钟照旧 " + raw, r["time"], want)
+
+        # 今晚/明晚这类没有"上/下"字的说法也要按晚上算
+        for raw, want in [
+            ("今晚8点组会", "20:00"),
+            ("明晚8点腾讯会议汇报5002", "20:00"),
+            ("今早8点面试", "08:00"),
+            ("明天晚上8点腾讯会议汇报5002", "20:00"),
+        ]:
+            r = await ev("window.ZhouxuParser.parseTimeExpression(%s)" % json.dumps(raw))
+            check("5h 上下午 " + raw, r["time"], want)
+
+        r = await ev("window.ZhouxuParser.extractRoomNumber('明晚8点腾讯会议汇报5002')")
+        check("5i 会议号照旧", r, "5002")
+
         errors = []
         for e in cdp.events:
             if e.get("method") == "Runtime.exceptionThrown":

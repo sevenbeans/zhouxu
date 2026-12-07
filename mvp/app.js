@@ -1886,7 +1886,9 @@ function saveCapture() {
         sourceText: segment,
         action: buildAutoAction(category, deadline, status),
         actionAuto: true,
-        context: roomNumber ? `会议号/房间号：${roomNumber}` : "",
+        context: roomNumber
+          ? `${/(会议|房间|教室|腾讯|面谈)/.test(segment) ? "会议号/房间号" : "编号"}：${roomNumber}`
+          : "",
         autoFilled: true,
         prefillNote: [
           inferred

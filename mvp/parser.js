@@ -87,6 +87,14 @@ const CN_DIGITS = {
 const CN_NUM = "(?:[一二三四五六七八九]十[一二三四五六七八九]?|十[一二三四五六七八九]?|[一二两三四五六七八九])";
 
 /**
+ * 上下午的判断词。"今晚""明晚"这类说法里没有"上/下"字，
+ * 但意思一样是晚上；早先词表里只有"晚上"，"今晚8点"会被判成早上 8 点。
+ */
+const PERIOD_WORDS = /上午|早上|凌晨|下午|晚上|傍晚|中午|今晚|明晚|昨晚|今早|明早|夜里|夜间/;
+const PERIOD_PM = /下午|晚上|傍晚|今晚|明晚|昨晚|夜里|夜间/;
+const PERIOD_AM = /上午|早上|凌晨|今早|明早/;
+
+/**
  * 中文数字转阿拉伯数字，支持到九十九。
  * "两天后""三号""十号"这类写法在中文里比阿拉伯数字常见，
  * 用户不该被迫先把中文换成数字才能用。
@@ -497,25 +505,28 @@ function parseTimeExpression(text) {
   const source = String(text);
   // 时刻既可能是"14:30""2点半"，也可能是"两点半""九点半""下午三点"。
   // 中文里写"两点半"的人很多，不该被迫先换成数字。
+  // 冒号写法的分钟固定两位；"点"后面的分钟必须是一段完整的数字，
+  // 否则"3点5001期末考"里的 5001 会被截成 50 分钟。
   const match = source.match(
     new RegExp(
-      `(\\d{1,2}|${CN_NUM})\\s*[:：点]\\s*(\\d{1,2}\\s*分?|${CN_NUM}分?|半)?`,
+      `(\\d{1,2}|${CN_NUM})\\s*(?:[:：]\\s*(\\d{2})|点\\s*(\\d{1,2}(?!\\d)\\s*分?|${CN_NUM}分?|半)?)`,
     ),
   );
   if (!match) return null;
   const hour = chineseToNumber(match[1]);
   if (hour === null) return null;
+  const minuteRaw = match[2] || match[3] || "";
   const minute =
-    match[2] === "半"
+    minuteRaw === "半"
       ? 30
-      : match[2]
-        ? chineseToNumber(match[2].replace("分", "").trim()) || 0
+      : minuteRaw
+        ? chineseToNumber(minuteRaw.replace("分", "").trim()) || 0
         : 0;
   if (hour > 23 || minute > 59) return null;
-  const period = source.match(/上午|早上|凌晨|下午|晚上|傍晚|中午/);
+  const period = source.match(PERIOD_WORDS);
   let adjusted = hour;
-  if (period && /下午|晚上|傍晚/.test(period[0]) && hour < 12) adjusted = hour + 12;
-  if (period && /上午|早上|凌晨/.test(period[0]) && hour === 12) adjusted = 0;
+  if (period && PERIOD_PM.test(period[0]) && hour < 12) adjusted = hour + 12;
+  if (period && PERIOD_AM.test(period[0]) && hour === 12) adjusted = 0;
   // 没有写上下午的小时：1-6 点按下午理解（"截止3点"多数人说的是下午三点），
   // 7-11 点按早上理解，并在依据里说明这是推算，用户确认页可以改。
   let assumed = "";
@@ -542,25 +553,28 @@ function parseEndTimeExpression(text) {
   const source = String(text);
   // 区间同样支持中文："两点到五点""九点半到十一点"
   const num = `\\d{1,2}|${CN_NUM}`;
-  const min = `\\d{1,2}\\s*分?|${CN_NUM}分?|半`;
+  // 冒号分钟固定两位；"点"后面的分钟必须是一段完整的数字，
+  // 否则"3点5001"里的 5001 会被截成 50 分钟。
+  const span = `(?:[:：]\\s*(\\d{2})|点\\s*(\\d{1,2}(?!\\d)\\s*分?|${CN_NUM}分?|半)?)`;
   const range = source.match(
     new RegExp(
-      `(${num})\\s*[:：点]\\s*(${min})?\\s*(?:-|—|–|~|到|至)\\s*(${num})\\s*[:：点]\\s*(${min})?`,
+      `(${num})\\s*${span}\\s*(?:-|—|–|~|到|至)\\s*(${num})\\s*${span}`,
     ),
   );
   if (!range) return null;
-  const hour = chineseToNumber(range[3]);
+  const hour = chineseToNumber(range[4]);
+  const endMinuteRaw = range[5] || range[6] || "";
   const minute =
-    range[4] === "半"
+    endMinuteRaw === "半"
       ? 30
-      : range[4]
-        ? chineseToNumber(range[4].replace("分", "").trim()) || 0
+      : endMinuteRaw
+        ? chineseToNumber(endMinuteRaw.replace("分", "").trim()) || 0
         : 0;
   if (hour > 23 || minute > 59) return null;
-  const period = source.match(/上午|早上|凌晨|下午|晚上|傍晚|中午/);
+  const period = source.match(PERIOD_WORDS);
   let adjusted = hour;
-  if (period && /下午|晚上|傍晚/.test(period[0]) && hour < 12) adjusted = hour + 12;
-  if (period && /上午|早上|凌晨/.test(period[0]) && hour === 12) adjusted = 0;
+  if (period && PERIOD_PM.test(period[0]) && hour < 12) adjusted = hour + 12;
+  if (period && PERIOD_AM.test(period[0]) && hour === 12) adjusted = 0;
   // 没写上下午时，结束时刻跟着开始时刻走：
   // "两点到五点"和"2点到5点"一样是 14:00–17:00，而不是 14:00–05:00。
   if (!period) {
@@ -600,11 +614,11 @@ const DATE_NOISE = [
   /(大后天|大後天|后天|後天|明天|明日|次日|今天|今日|当天|今晚|本周内|这周内|本星期内|下周|下星期|月底|月末)/g,
   // "2点半""两点半"要整体去掉，不能只去掉"2点"留下一个"半"
   new RegExp(
-    `(\\d{1,2}|${CN_NUM})\\s*[:：点]\\s*(?:\\d{1,2}\\s*分?|${CN_NUM}分?|半)?\\s*(上午|下午|晚上|早上|中午)?`,
+    `(\\d{1,2}|${CN_NUM})\\s*(?:[:：]\\s*\\d{2}|点\\s*(?:\\d{1,2}(?!\\d)\\s*分?|${CN_NUM}分?|半)?)\\s*(上午|下午|晚上|早上|中午)?`,
     "g",
   ),
   /\d{1,2}\s*[:：]\s*\d{2}/g,
-  /(上午|下午|晚上|早上|中午|凌晨|傍晚)/g,
+  /(上午|下午|晚上|早上|中午|凌晨|傍晚|今晚|明晚|昨晚|今早|明早|夜里|夜间)/g,
 ];
 
 /**
@@ -673,14 +687,18 @@ function extractTitle(text) {
  */
 function extractRoomNumber(text) {
   const source = String(text || "");
-  if (!/(会议|汇报|面谈|房间|教室|腾讯)/.test(source)) return "";
   const match = source.match(/(\d{3,6})/);
   if (!match) return "";
   const digits = match[1];
   const before = source.slice(0, match.index);
-  // 日期、时间的一部分不算房间号
-  if (/[年月日:：点]\s*$/.test(before)) return "";
   if (/\d{4}\s*年/.test(source)) return "";
+  // 紧跟在时刻后面的 3-6 位数字是编号（课号、房间号、会议号），不是分钟：
+  // "3点5001期末考"里的 5001 属于这件事，不该被读成 3:50。
+  const afterTime = /(?:[:：]\s*\d{2}|点\s*(?:\d{1,2}(?!\d)\s*分?|半)?)\s*$/.test(before);
+  const hasContext = /(会议|汇报|面谈|房间|教室|腾讯|课号|课程号)/.test(source);
+  if (!hasContext && !afterTime) return "";
+  // 日期的一部分不算编号
+  if (!afterTime && /[年月日:：点]\s*$/.test(before)) return "";
   return digits;
 }
 
