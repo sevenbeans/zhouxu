@@ -47,7 +47,9 @@ python3 -m http.server 4173 --directory mvp
 
 打开 `http://127.0.0.1:4173`。手机访问用电脑的局域网 IP，手机与电脑需在同一 Wi-Fi。
 
-线上版本见 <https://sevenbeans.github.io/zhouxu/>。
+线上版本见 <https://sevenbeans.github.io/zhouxu/>，
+56 秒手机端演示视频见
+<https://sevenbeans.github.io/zhouxu/zhouxu_demo.mp4>。
 
 ## 验证方式
 
@@ -112,6 +114,9 @@ work/       截图样本、元数据与 QA 截图
 qa/         多视口自动化检查脚本
 scripts/    构建脚本
 ```
+
+`mvp/zhouxu_demo.mp4` 是案例用的 56 秒手机端原片，构建时会同步到
+`docs/zhouxu_demo.mp4`。案例页直接内嵌播放器，并提供单独打开与下载入口。
 
 ## 如何更新线上版本
 

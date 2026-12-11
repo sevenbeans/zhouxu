@@ -12,6 +12,10 @@
 
 研究阶段已收口：当前证据来自 1 名目标用户的 3 轮文字深访与 1 次补充回访。下一阶段不再扩样，优先验证真实任务能否独立完成。
 
+产品案例页：<https://sevenbeans.github.io/zhouxu/case/>
+
+56 秒演示视频：<https://sevenbeans.github.io/zhouxu/zhouxu_demo.mp4>
+
 ## 运行
 
 在项目根目录执行：
@@ -24,6 +28,12 @@ python3 -m http.server 4173 --directory mvp
 
 ```text
 http://127.0.0.1:4173
+```
+
+案例页：
+
+```text
+http://127.0.0.1:4173/case/
 ```
 
 ### 手机访问（局域网）

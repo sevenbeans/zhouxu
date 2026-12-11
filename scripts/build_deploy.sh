@@ -11,6 +11,10 @@ if [ -f mvp/case/print/zhouxu_case_pack.pdf ]; then
   cp mvp/case/print/zhouxu_case_pack.pdf docs/zhouxu_case_pack.pdf
   echo "已包含 PDF Case Pack：docs/zhouxu_case_pack.pdf"
 fi
+if [ -f mvp/zhouxu_demo.mp4 ]; then
+  cp mvp/zhouxu_demo.mp4 docs/zhouxu_demo.mp4
+  echo "已包含 Demo 视频：docs/zhouxu_demo.mp4"
+fi
 cp mvp/README.md docs/README.md
 touch docs/.nojekyll
 echo "已生成 docs/（GitHub Pages 发布目录）："
